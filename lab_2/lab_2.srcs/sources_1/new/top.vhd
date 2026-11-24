@@ -379,7 +379,7 @@ begin
                     else
                         if left_tab_length > current_tab_length then 
                             mid_calc <= left_start_tab + left_end_tab;
-                            mid_calc <= mid_calc(mid_calc'left downto 1);
+                            mid <= mid_calc(mid_calc'left downto 1);
                         else
                             mid_calc <=current_start_tab + current_end_tab;
                             mid <= mid_calc(mid_calc'left downto 1); -- (start+ende)/2

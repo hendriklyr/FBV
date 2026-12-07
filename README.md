@@ -19,3 +19,18 @@
 * [ ] Metastabilit't
 * [ ] Bilddaten BUFG
 * [ ] 
+# Lab 3
+
+## notzien
+
+* i_bin setzt festen schwellwert ... addon kommt ers am ende
+  * kann genutzt werden um haendich nachzurechen
+* o_lval und o_fval richtig verzoegern
+* in abb fehelen noch verzoegeungen die muessen wir uns sleber noch ueberlegen
+  * am besten nach jeder operation nen register um entspannte piplinestufen zu haben
+* keine zehler implementieren
+* keine variablen nur siganle
+* ip core hinweis beachten
+   * im zweifel noch nullen vorne darn setzen
+* sotiere signale in der wave um signnale besser nachvollziehen zu koennen
+* 

@@ -32,7 +32,7 @@ use ieee.numeric_std.all;
 --use UNISIM.VComponents.all;
 
 entity edge_det is
-    Port ( i_bin_thres : in STD_LOGIC_VECTOR (0 downto 0);
+    Port ( i_bin_thres : in STD_LOGIC_VECTOR (7 downto 0);
            i_video : in STD_LOGIC_VECTOR (7 downto 0);
            clk : in STD_LOGIC;
            i_bin_en : in STD_LOGIC;
@@ -113,7 +113,7 @@ begin
     begin 
         if rising_edge(clk) then 
             if (is_first_line = '1') then 
-                is_first_line <= '0';
+                is_first_line <= '0'; -- muss an lval angepasst werden TODO
             elsif ( is_first_line = '0' ) then
                 I_rd_en     <= i_fval and i_lval;
                 II_rd_en    <= i_fval and i_lval; 
@@ -129,7 +129,7 @@ begin
             I_din_temp_temp <= I_din;
             
             I_diff_res <= unsigned(I_dout) - unsigned(I_din_temp_temp);
-            II_diff_res <= unsigned(I_dout)- unsigned(II_dout);
+            II_diff_res <= unsigned(i_video)- unsigned(II_dout);
             I_mul_res <= I_diff_res * I_diff_res; 
             II_mul_res <=  II_diff_res * II_diff_res;
             add_res <= I_mul_res + II_mul_res;
@@ -146,7 +146,7 @@ begin
 
     P_BIN : process(clk) 
     begin 
-        if rising_edge(clk) then 
+        if rising_edge(clk) and o_tvalid = '1' then 
             if i_bin_en = '1' then 
                 if(unsigned(sqrt_out_data) >= unsigned(i_bin_thres)  ) then 
                     o_video <= "11111111";
@@ -184,7 +184,7 @@ begin
     u_cordic : cordic_0
         PORT MAP(
             aclk                    =>  clk,
-            s_axis_cartesian_tvalid =>  i_tvalid,
+            s_axis_cartesian_tvalid =>  '1',--i_tvalid,
             s_axis_cartesian_tdata  =>  sqrt_in_data,
             m_axis_dout_tdata       =>  sqrt_out_data,
             m_axis_dout_tvalid      =>  o_tvalid      

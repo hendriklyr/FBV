@@ -77,16 +77,18 @@ architecture Behavioral of top is
 attribute IODELAY_GROUP : STRING;
 attribute IODELAY_GROUP of IDELAYE2_inst, IDELAYCTRL_inst: label is "coolers_lable";
 
+signal d_resync, dd_resync : std_logic;
+signal int_locked : std_logic := '0';
+
 signal idelayctrl_ready,idelayctrl_rst , pll_locked : std_logic;
 signal sysclk_bufg, clk200_bufg : std_logic;
 
-signal dclk_int, not_dclk_int : std_logic;
-signal dclk_bufio : std_logic;
+signal dclk_int : std_logic;
+signal dclk_bufio, not_dclk_bufio : std_logic;
 signal dclk_pixel : std_logic;
 
 signal data_int : std_logic; 
 signal data_delayed : std_logic;  
-signal idelay_rdy : std_logic;
 
 --Signale fuer IDELAY2 
 signal idelay_ld : std_logic := '0'; 
@@ -99,25 +101,25 @@ signal bitslip_sig : std_logic := '0';
 
 -- SIGNALE fuer FSM MAIN
 signal is_first_stable, is_first_not_stable : STD_LOGIC := '1';
-signal sc_stable , sc_done, t_sc_stable , t_sc_done :std_logic := '0';
-signal align_done, align_err, t_align_done, t_align_err : std_logic := '0';
+signal sc_stable , sc_done, d_sc_stable , d_sc_done, dd_sc_stable , dd_sc_done  :std_logic := '0';
+signal align_done, align_err, d_align_done, d_align_err, dd_align_done, dd_align_err  : std_logic := '0';
 signal tab_counter, current_tab_length,left_tab_length, current_start_tab, left_start_tab, current_end_tab, left_end_tab : unsigned( 4 downto 0) := "00000";
 signal mid_calc : unsigned(tab_counter'length downto 0); -- 1 bit laenger fuer addition
 signal mid : unsigned (tab_counter'left downto 0);
 
 -- SIGNALE fuer FSM STABLE CHECK
 
-signal start_sc, t_start_sc : std_logic := '0';
+signal start_sc, d_start_sc, dd_start_sc : std_logic := '0';
 signal prev_data, w_data : std_logic_vector(7 downto 0);
 signal sc_counter : unsigned( 2 downto 0);
 
 -- SIGNALE fuer FSM WORD ALIGN
-signal start_align, t_start_align: std_logic := '0';
+signal start_align, d_start_align, dd_start_align: std_logic := '0';
 signal test_data : std_logic_vector(7 downto 0) := x"C5";
 signal wait_cnt: unsigned(1 downto 0);
 signal bitslip_cnt: unsigned(2 downto 0);
 
-type MAIN_STATE_TYPE is (IDLE ,START_STABLE_CHECK, WAIT_STABLE_CHECK, FIRST_STABLE, FIRST_NOT_STABLE, REACHED_32, MID_FINDER, CALC_MID, STABLE_OR_NOT,GET_MID_TAP,START_WORD_ALIGN, WAIT_WORD_ALIGN, INCREMENT);
+type MAIN_STATE_TYPE is (IDLE, START_STABLE_CHECK, WAIT_STABLE_CHECK, FIRST_STABLE, FIRST_NOT_STABLE, REACHED_32, MID_FINDER, CALC_MID, STABLE_OR_NOT,GET_MID_TAP,START_WORD_ALIGN, WAIT_WORD_ALIGN, INCREMENT);
 
 signal MAIN_STATE: MAIN_STATE_TYPE;
 
@@ -144,8 +146,8 @@ begin
     U_clk_wiz : clk_wiz_0
     port map (
         clk_in1 => sysclk, -- 66.67 MHz Eingang
-        clk_out1 => clk200_bufg, -- 200 MHz Ausgang 
-        clk_out2 => sysclk_bufg,
+        clk_out1 => clk200_bufg, -- 200 MHz Ausgang gebuffert
+        clk_out2 => sysclk_bufg, -- 66.67 MHz Ausgang gebuffert
         locked => pll_locked, -- Locked-Signal 
         reset => rst 
     );
@@ -179,7 +181,7 @@ begin
       O => dclk_bufio, -- 1-bit output: Clock output (connect to I/O clock loads).
       I => dclk_int  -- 1-bit input: Clock input (connect to an IBUF or BUFMR).
    );
-   not_dclk_int <= (not dclk_int);
+   not_dclk_bufio <= (not dclk_bufio);
    
    BUFR_inst : BUFR
    generic map (
@@ -194,12 +196,7 @@ begin
    );
 
 
-        
-    --bufg_inst : BUFG
-    --port map (
-      --  I => sysclk,   -- clk
-      --  O => sysclk_bufg   -- bufferd global clk
-   -- );
+ 
 
    -- Aufgabe 2
    IDELAYCTRL_inst : IDELAYCTRL
@@ -209,7 +206,7 @@ begin
       RST => idelayctrl_rst        -- 1-bit input: Active high reset input
    );
    
-   idelayctrl_rst <= rst or pll_locked; 
+   idelayctrl_rst <= rst or not pll_locked; 
    
    
    IDELAYE2_inst : IDELAYE2
@@ -237,15 +234,7 @@ begin
       LDPIPEEN => '0',                      -- 1-bit input: Enable PIPELINE register to load data input
       REGRST => '0'                          -- 1-bit input: Active-high reset tap-delay input
    );
-   -- ###muss idelay signale noch sync gemacht werden?###
-    P_SYNC_IDELAY2_SIGNALS : process(sysclk_bufg)
-    begin
-        if rising_edge(sysclk_bufg) then 
-            
-        end if;
-    end process;
-    
-   
+ 
    -- Aufgabe 3
    
    -- ISERDESE2: Input SERial/DESerializer with Bitslip
@@ -298,8 +287,8 @@ begin
       CE1 => '1',
       CE2 => '1',
       CLKDIVP => '0',           -- 1-bit input: TBD -- Clocks: 1-bit (each) input: ISERDESE2 clock input ports
-      CLK => dclk_int,                   -- 1-bit input: High-speed clock -- ###muss dclk noch mit ibugio syncroniesiert wertden??### TODO: aufgabe 1)ii 
-      CLKB => not_dclk_int,                 -- 1-bit input: High-speed secondary clock
+      CLK => dclk_bufio,                   -- 1-bit input: High-speed clock -- ###muss dclk noch mit ibugio syncroniesiert wertden??### TODO: aufgabe 1)ii 
+      CLKB => not_dclk_bufio,                 -- 1-bit input: High-speed secondary clock
       CLKDIV => dclk_pixel,--muss noch gemacht werden        -- 1-bit input: Divided clock
       OCLK => '0',                 -- 1-bit input: High speed output clock used when INTERFACE_TYPE="MEMORY" 
       -- Dynamic Clock Inversions: 1-bit (each) input: Dynamic clock inversion pins to switch clock polarity
@@ -315,40 +304,87 @@ begin
       SHIFTIN1 => '0',
       SHIFTIN2 => '0'
    );
-
+   
+   o_data <= w_data;
+   
+   o_locked <= pll_locked and idelayctrl_ready; 
+   
    --Aufgabe 4
- 
-    P_SYNC: process(sysclk_bufg) 
-    begin 
-    end process;
-
    
    
-   P_FSM_MAIN : process(sysclk_bufg)
+   P_FSM_MAIN : process(rst, sysclk_bufg)
    begin 
-        if rising_edge(sysclk_bufg) then 
+        if rst = '1' then
+                o_done <= '0';
+                o_err <= '0';
+                
+                d_resync <= '0';
+                dd_resync <= '0';
+            
+                d_sc_done <= '0';
+                dd_sc_done <= '0';
+            
+                d_sc_stable <= '0';
+                dd_sc_stable <= '0';
+            
+                d_align_done <= '0';
+                dd_align_done <= '0';
+            
+                d_align_err <= '0';
+                dd_align_err <= '0';
+                
+                tab_counter <= (others => '0');
+                is_first_stable     <= '1';
+                is_first_not_stable <= '1';
+                left_tab_length  <= (others => '0');
+                current_tab_length <= (others => '0');
+                left_start_tab   <= (others => '0');
+                left_end_tab     <= (others => '0');
+                current_start_tab <= (others => '0');
+                current_end_tab   <= (others => '0');
+            
+            idelay_cntin <= "00000";
+                
+                MAIN_STATE <= IDLE;
+  
+        elsif rising_edge(sysclk_bufg) then 
+            d_resync <= resync; --Sync von sysclk
+            dd_resync <= d_resync;
+            
+            d_sc_done <= sc_done; --Sync von dclk_pixel
+            dd_sc_done <= d_sc_done;
+            
+            d_sc_stable <= sc_stable; --Sync von dclk_pixel
+            dd_sc_stable <= d_sc_stable;
+            
+            d_align_done <= align_done; --Sync von dclk_pixel
+            dd_align_done <= d_align_done;
+            
+            d_align_err <= align_err; --Sync von dclk_pixel
+            dd_align_err <= d_align_err;
+
             idelay_ld <= '0';
             idelay_ce <= '0';
             start_sc <= '0';
             start_align <= '0';
-            if rst = '1' then
-                o_done <= '0';
-                o_err <= '0';
-                o_locked <= '1';
-                MAIN_STATE <= IDLE;
-            end if;
+            
+            
             case MAIN_STATE is 
                 when IDLE => 
-                    if (resync = '1') then 
+                    if (dd_resync = '1') then 
                         o_done <= '0';
                         o_err <= '0';
-                        idelay_ld <='1';
-                        tab_counter <= TO_UNSIGNED(0,5);
-                        current_tab_length <= to_unsigned(0,5);
-                        current_start_tab <= to_unsigned(0,5);
-                        current_end_tab <= to_unsigned(0,5);
+                        is_first_stable     <= '1';
+                        is_first_not_stable <= '1';
+                        left_tab_length  <= (others => '0');
+                        current_tab_length <= (others => '0');
+                        left_start_tab   <= (others => '0');
+                        left_end_tab     <= (others => '0');
+                        current_start_tab <= (others => '0');
+                        current_end_tab   <= (others => '0');
+                        tab_counter <= (others => '0');
                         idelay_cntin <= "00000";
-                        left_tab_length <= to_unsigned(0,5);  
+                        idelay_ld <= '1';
                         MAIN_STATE <= START_STABLE_CHECK;
                     end if;
                     
@@ -358,12 +394,12 @@ begin
                    
                     
                 when WAIT_STABLE_CHECK => 
-                    if t_sc_done = '1' then 
+                    if dd_sc_done = '1' then 
                         MAIN_STATE <= STABLE_OR_NOT;
                     end if;
                      
                 when STABLE_OR_NOT => 
-                    if (t_sc_stable = '1') then 
+                    if (dd_sc_stable = '1') then 
                         MAIN_STATE <= FIRST_STABLE;
                     else
                         MAIN_STATE <= FIRST_NOT_STABLE;
@@ -384,7 +420,7 @@ begin
                     
                 when FIRST_NOT_STABLE => 
                     if is_first_not_stable = '1' then 
-                        if left_tab_length = "00000" then
+                        if left_tab_length = 0 then
                             left_start_tab <= current_start_tab;
                             left_tab_length <= current_tab_length;
                             left_end_tab <= current_end_tab;
@@ -397,13 +433,13 @@ begin
                     end if;
                     MAIN_STATE <= INCREMENT;
                     
-                when INCREMENT =>
-                    tab_counter <= tab_counter + 1; 
+                when INCREMENT => 
                     idelay_inc <= '1'; -- kann auch weggelassen werden? sollte ja immer 1 sein 
                     idelay_ce <= '1'; -- wird nach einem Takt wieder zurueck gesetzt
                     MAIN_STATE <= REACHED_32;
                     
                 when REACHED_32 => 
+                    tab_counter <= tab_counter + 1;
                     if (tab_counter = 31) then 
                         MAIN_STATE <= MID_FINDER;
                     else
@@ -421,9 +457,9 @@ begin
                         else
                             mid_calc <= ('0' & current_start_tab) + current_end_tab;
                             --mid <= mid_calc(mid_calc'left downto 1); -- (start+ende)/2
-                        end if;
-                    MAIN_STATE <= CALC_MID;    
+                        end if;    
                     end if;
+                    MAIN_STATE <= CALC_MID;
                     
                 when CALC_MID => 
                     mid <= mid_calc(mid_calc'left downto 1);
@@ -439,8 +475,8 @@ begin
                     MAIN_STATE <= WAIT_WORD_ALIGN;
                     
                 when WAIT_WORD_ALIGN =>
-                    if t_align_done = '1' then
-                        if t_align_err = '1' then
+                    if dd_align_done = '1' then
+                        if dd_align_err = '1' then
                             o_err <= '1';
                         else
                             o_done <= '1'; 
@@ -453,17 +489,26 @@ begin
         end if;
    end process;   
    
-   P_FSM_STABLE_CHECK: process(dclk_pixel) -- sysclk_bufg weil idelay auch danit getaktet ist
+   P_FSM_STABLE_CHECK: process(rst, dclk_pixel) -- sysclk_bufg weil idelay auch danit getaktet ist
    begin
-        if rising_edge(dclk_pixel) then
-            prev_data <= w_data;
-            if rst = '1' then
+        if rst = '1' then
                 sc_done <= '0';
+                sc_stable <= '0';
                 sc_counter <= TO_UNSIGNED(0,3);
                 STABLE_STATE <= IDLE;
-            end if;
+                d_start_sc <= '0';
+                dd_start_sc <= '0';
+        
+        elsif rising_edge(dclk_pixel) then
+            prev_data <= w_data;
+            d_start_sc <= start_sc;
+            dd_start_sc <= d_start_sc;
+            
             case STABLE_STATE is
-                when IDLE => if (t_start_sc = '1') then
+                when IDLE => if (dd_start_sc = '1') then
+                        sc_done <= '0';
+                        sc_stable <= '0';
+                        sc_counter <= (others => '0');
                         STABLE_STATE <= COMPARE_STATE;
                     end if;
                     
@@ -472,7 +517,7 @@ begin
                         if ( prev_data = w_data) then 
                             sc_counter <= sc_counter +1 ;
                             
-                            if sc_counter = 5 then 
+                            if sc_counter = 4 then 
                                 sc_stable <='1';
                                 sc_counter <= to_unsigned(0,3);
                                 sc_done <= '1';
@@ -492,20 +537,25 @@ begin
    end process;
    
    
-   P_FSM_WORD_ALLIGN : process(dclk_pixel)
+   P_FSM_WORD_ALLIGN : process(rst, dclk_pixel)
    begin
-        if rising_edge(dclk_pixel) then 
-            bitslip_sig <= '0';
-            
-            if rst = '1' then
+        if rst = '1' then
                 align_done <= '0';
+                align_err <= '0';
+                bitslip_sig <= '0';
+                d_start_align <= '0';
+                dd_start_align <= '0';
                 wait_cnt <= TO_UNSIGNED(0,2);
                 bitslip_cnt <= TO_UNSIGNED(0,3);
                 WORD_STATE <= IDLE;
-            end if;
+        
+        elsif rising_edge(dclk_pixel) then 
+            bitslip_sig <= '0';    
+            d_start_align <= start_align;
+            dd_start_align <= d_start_align;
             
             case WORD_STATE is
-                when IDLE => if (t_start_align = '1') then
+                when IDLE => if (dd_start_align = '1') then
                         align_done <= '0';
                         align_err <= '0';
                         wait_cnt <= TO_UNSIGNED(0,2);
@@ -538,19 +588,6 @@ begin
             end case;
         end if; 
    
-   end process;
-   
-   SYNC: process(sysclk_bufg)
-   begin 
-        if rising_edge(sysclk_bufg) then 
-        t_start_sc <= start_sc;
-        t_sc_done <= sc_done;
-        t_sc_stable <= sc_stable;
-        t_start_align <= start_align;
-        t_align_done <= align_done;
-        t_align_err <= align_err;
-        
-        end if;
    end process;
 
 end Behavioral;

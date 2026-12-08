@@ -82,23 +82,28 @@ component cordic_0
     );
 end component ;
 --signal to controll FIFO
-signal II_rd_en , II_wr_en, I_rd_en, I_wr_en : STD_LOGIC;
+signal II_rd_en , II_wr_en, I_rd_en, I_wr_en : STD_LOGIC := '0';
 signal II_din, II_dout, I_din, I_dout : STD_LOGIC_VECTOR(7 downto 0);
 
 --signal to delay rd enable of both FIFO's
 signal is_first_line : STD_LOGIC := '1';
+signal tmp_lval : std_logic ;
 
 --signal to calc
-signal I_din_temp, I_din_temp_temp : STD_LOGIC_VECTOR(7 downto 0);
-signal I_diff_res, II_diff_res : unsigned(7 downto 0);
-signal I_mul_res, II_mul_res : unsigned(15 downto 0);
-signal add_res : unsigned(16 downto 0);
+signal I_dout_temp, I_dout_temp_temp : STD_LOGIC_VECTOR(7 downto 0);
+signal I_diff_res, II_diff_res : signed(8 downto 0);
+signal I_mul_res, II_mul_res : unsigned(17 downto 0);
+signal add_res : unsigned(18 downto 0);
 
 --signal to controll cordic
 signal i_tvalid, o_tvalid : STD_LOGIC; -- TODO i_valid delay n cycles 
 signal sqrt_in_data : STD_LOGIC_VECTOR(23 downto 0);
 signal sqrt_out_data : STD_LOGIC_VECTOR(7 downto 0);
 
+--signal to delay
+signal sr_lval : STD_LOGIC_VECTOR(12 downto 0) := ((others => '0') );
+signal sr_fval : STD_LOGIC_VECTOR(12 downto 0) := ((others => '0') );
+-- halllo kack vivados
 begin
 
     I_wr_en  <= i_lval and i_fval;
@@ -106,18 +111,23 @@ begin
 
     I_din   <= i_video;
     II_din  <= I_dout;
+    I_rd_en     <= i_fval and i_lval and not is_first_line ;
+    II_rd_en    <= i_fval and i_lval and not is_first_line ; 
 
-    sqrt_in_data <= "0000000" & STD_LOGIC_VECTOR(add_res); 
+    sqrt_in_data <= "00000" & STD_LOGIC_VECTOR(add_res); 
 
     P_FILL_FIFO : process(clk)
     begin 
         if rising_edge(clk) then 
-            if (is_first_line = '1') then 
-                is_first_line <= '0'; -- muss an lval angepasst werden TODO
-            elsif ( is_first_line = '0' ) then
-                I_rd_en     <= i_fval and i_lval;
-                II_rd_en    <= i_fval and i_lval; 
-                
+            
+            tmp_lval <= i_lval;
+            if tmp_lval = '1' and i_lval = '0' then 
+                if (is_first_line = '1' ) then 
+                    is_first_line <= '0'; -- muss an lval angepasst werden TODO
+                elsif ( is_first_line = '0' ) then
+                    --I_rd_en     <= i_fval and i_lval;
+                    --II_rd_en    <= i_fval and i_lval; 
+                end if;
             end if;
         end if;
     end process;
@@ -125,14 +135,14 @@ begin
     P_CALC : process(clk) 
     begin 
         if rising_edge(clk) then
-            I_din_temp <= I_din;
-            I_din_temp_temp <= I_din;
+            I_dout_temp <= I_dout;
+            I_dout_temp_temp <= I_dout_temp;
             
-            I_diff_res <= unsigned(I_dout) - unsigned(I_din_temp_temp);
-            II_diff_res <= unsigned(i_video)- unsigned(II_dout);
-            I_mul_res <= I_diff_res * I_diff_res; 
-            II_mul_res <=  II_diff_res * II_diff_res;
-            add_res <= I_mul_res + II_mul_res;
+            I_diff_res <= signed('0' & I_dout) - signed('0' & I_dout_temp_temp);
+            II_diff_res <= signed('0' & i_video)- signed('0' & II_dout);
+            I_mul_res <= unsigned(I_diff_res * I_diff_res); 
+            II_mul_res <= unsigned( II_diff_res * II_diff_res);
+            add_res <= unsigned('0' & I_mul_res) + unsigned('0' & II_mul_res);
 
         end if;
     end process;
@@ -140,9 +150,15 @@ begin
     P_DELAY : process(clk)
     begin 
         if rising_edge(clk) then
+            sr_fval <= i_fval & sr_fval(sr_fval'left  downto 1);
+            sr_lval <= i_lval & sr_lval(sr_lval'left  downto 1); 
 
         end if;
     end process;
+
+    o_fval <= sr_fval(0);
+    o_lval <= sr_lval(0);
+
 
     P_BIN : process(clk) 
     begin 

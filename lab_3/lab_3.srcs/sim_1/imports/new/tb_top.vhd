@@ -37,7 +37,7 @@ use std.env.finish;
 
 entity tb_top is
     generic(
-        G_BIN_THRES : integer := 170;
+        G_BIN_THRES : integer := 170
         
     );
 --  Port ( );
@@ -97,6 +97,8 @@ begin
        o_lval => tb_o_lval
     );
     
+tb_bin_thres <= STD_LOGIC_VECTOR(to_unsigned(G_BIN_THRES,8));
+tb_bin_en <= '0';
 
 P_CLK : process
 begin
@@ -192,12 +194,13 @@ begin
             
         end if;
     end loop;
-    
+    report("end of imput file");
+    wait;
     
 end process;
 P_OUTPUT_FILE: process
-file output_file_1 : TEXT open write_mode is "C:\Users\lagah\Documents\Studium\Semester_6\lena_sw_new.txt" ;
-file output_file_2 : TEXT open write_mode is "C:\Users\lagah\Documents\Studium\Semester_6\tools.txt" ;    
+file output_file : TEXT open write_mode is "C:\Users\lagah\Documents\Studium\Semester_6\lena_sw_new.txt" ;
+file output_file_2 : TEXT open write_mode is "C:\Users\lagah\Documents\Studium\Semester_6\tools_new.txt" ;    
 
 --variable inline : LINE;
     --variable value : integer;
@@ -205,7 +208,7 @@ file output_file_2 : TEXT open write_mode is "C:\Users\lagah\Documents\Studium\S
     variable is_first_line : boolean := true;
     variable tb_o_lval_ff: std_logic;
 begin 
-    for output_file in 
+     
     wait until tb_o_fval = '1';
     
     write(buf, width);
@@ -235,6 +238,34 @@ begin
     report("end of simulation can stop it now");  
     
 
+    wait until tb_o_fval = '1';
+    
+    write(buf, width);
+    write(buf, string'(" "));
+    write(buf, height);
+    write(buf, string'(" "));
+    write(buf, bit_width);
+    writeline(output_file_2, buf);
+    
+    while tb_o_fval = '1' loop
+        wait until rising_edge(tb_clk);
+        
+        if tb_o_lval = '1' then
+            --report("o_lval = 1");
+            write(buf, TO_INTEGER(unsigned(tb_o_video)));
+            write(buf, string'(" "));
+        elsif tb_o_lval_ff = '1' and tb_o_lval = '0' then
+            --report("o_lval = 0");
+            writeline(output_file_2, buf);
+        end if;
+        
+        tb_o_lval_ff := tb_o_lval;
+
+
+          
+    end loop;
+    report("end of simulation can stop it now");  
+    
 
 end process;
 end Behavioral;

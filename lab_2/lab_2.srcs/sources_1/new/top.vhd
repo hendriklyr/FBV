@@ -206,7 +206,7 @@ begin
       RST => idelayctrl_rst        -- 1-bit input: Active high reset input
    );
    
-   idelayctrl_rst <= rst or not pll_locked; 
+   idelayctrl_rst <= rst or (not pll_locked); 
    
    
    IDELAYE2_inst : IDELAYE2
@@ -289,7 +289,7 @@ begin
       CLKDIVP => '0',           -- 1-bit input: TBD -- Clocks: 1-bit (each) input: ISERDESE2 clock input ports
       CLK => dclk_bufio,                   -- 1-bit input: High-speed clock -- ###muss dclk noch mit ibugio syncroniesiert wertden??### TODO: aufgabe 1)ii 
       CLKB => not_dclk_bufio,                 -- 1-bit input: High-speed secondary clock
-      CLKDIV => dclk_pixel,--muss noch gemacht werden        -- 1-bit input: Divided clock
+      CLKDIV => dclk_pixel,        -- 1-bit input: Divided clock
       OCLK => '0',                 -- 1-bit input: High speed output clock used when INTERFACE_TYPE="MEMORY" 
       -- Dynamic Clock Inversions: 1-bit (each) input: Dynamic clock inversion pins to switch clock polarity
       DYNCLKDIVSEL => '0', -- 1-bit input: Dynamic CLKDIV inversion
@@ -343,7 +343,7 @@ begin
                 current_start_tab <= (others => '0');
                 current_end_tab   <= (others => '0');
             
-            idelay_cntin <= "00000";
+                idelay_cntin <= "00000";
                 
                 MAIN_STATE <= IDLE;
   
@@ -449,14 +449,11 @@ begin
                 when MID_FINDER => 
                     if left_tab_length = 0 then 
                         mid_calc <= ('0' & current_start_tab) + current_end_tab;
-                        --mid <= mid_calc(mid_calc'left downto 1); -- (start+ende)/2
                     else
                         if left_tab_length > current_tab_length then 
                             mid_calc <= ('0' & left_start_tab) + left_end_tab;
-                            --mid <= mid_calc(mid_calc'left downto 1);
                         else
                             mid_calc <= ('0' & current_start_tab) + current_end_tab;
-                            --mid <= mid_calc(mid_calc'left downto 1); -- (start+ende)/2
                         end if;    
                     end if;
                     MAIN_STATE <= CALC_MID;
@@ -551,26 +548,29 @@ begin
         
         elsif rising_edge(dclk_pixel) then 
             bitslip_sig <= '0';    
-            d_start_align <= start_align;
+            d_start_align <= start_align; 
             dd_start_align <= d_start_align;
+            --align_done <= '0';
+            --align_err <= '0';
             
             case WORD_STATE is
-                when IDLE => if (dd_start_align = '1') then
-                        align_done <= '0';
-                        align_err <= '0';
+                when IDLE => 
+                align_done <= '0';
+                align_err <= '0';
+                bitslip_cnt <= TO_UNSIGNED(0,3);
+                if (dd_start_align = '1') then
                         wait_cnt <= TO_UNSIGNED(0,2);
-                        bitslip_cnt <= TO_UNSIGNED(0,3);
                         WORD_STATE <= COMPARE_STATE;
                     end if;
                 when COMPARE_STATE => 
                     if (w_data = test_data) then
                         align_done <= '1';
-                        WORD_STATE <= IDLE;
+                        WORD_STATE <= WAIT_STATE;
                     else
                         if (bitslip_cnt = 7) then
                             align_err <= '1';
                             align_done <= '1';  
-                            WORD_STATE <= IDLE;                   
+                            WORD_STATE <= WAIT_STATE;                   
                         else
                             bitslip_cnt <= bitslip_cnt + 1;
                             bitslip_sig <= '1';
@@ -578,13 +578,19 @@ begin
                         end if;
                         
                     end if;
+                    
                 when WAIT_STATE => 
                     if wait_cnt = 2 then
                         wait_cnt <= TO_UNSIGNED(0,2);
-                        WORD_STATE <= COMPARE_STATE;
+                        if align_done = '1' then                        
+                            WORD_STATE <= IDLE;
+                        else 
+                            WORD_STATE <= COMPARE_STATE;
+                        end if;
                     else              
                         wait_cnt <= wait_cnt + 1; 
                     end if;
+                 
             end case;
         end if; 
    

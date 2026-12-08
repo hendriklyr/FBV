@@ -111,6 +111,7 @@ signal mid : unsigned (tab_counter'left downto 0);
 
 signal start_sc, d_start_sc, dd_start_sc : std_logic := '0';
 signal prev_data, w_data : std_logic_vector(7 downto 0);
+signal wait_cnt_sc: unsigned(1 downto 0);
 signal sc_counter : unsigned( 2 downto 0);
 
 -- SIGNALE fuer FSM WORD ALIGN
@@ -123,7 +124,7 @@ type MAIN_STATE_TYPE is (IDLE, START_STABLE_CHECK, WAIT_STABLE_CHECK, FIRST_STAB
 
 signal MAIN_STATE: MAIN_STATE_TYPE;
 
-type STABLE_STATE_TYPE is (IDLE, COMPARE_STATE );
+type STABLE_STATE_TYPE is (IDLE, COMPARE_STATE, WAIT_STATE);
 signal STABLE_STATE : STABLE_STATE_TYPE;
 
 type WORD_STATE_TYPE is ( IDLE, COMPARE_STATE, WAIT_STATE);
@@ -495,6 +496,7 @@ begin
                 STABLE_STATE <= IDLE;
                 d_start_sc <= '0';
                 dd_start_sc <= '0';
+                wait_cnt_sc <= TO_UNSIGNED(0,2); 
         
         elsif rising_edge(dclk_pixel) then
             prev_data <= w_data;
@@ -502,9 +504,13 @@ begin
             dd_start_sc <= d_start_sc;
             
             case STABLE_STATE is
-                when IDLE => if (dd_start_sc = '1') then
-                        sc_done <= '0';
-                        sc_stable <= '0';
+             
+                when IDLE =>
+                    sc_done <= '0';
+                    sc_stable <= '0'; 
+                    
+                    if (dd_start_sc = '1') then
+                        
                         sc_counter <= (others => '0');
                         STABLE_STATE <= COMPARE_STATE;
                     end if;
@@ -519,16 +525,25 @@ begin
                                 sc_counter <= to_unsigned(0,3);
                                 sc_done <= '1';
                                 
-                                STABLE_STATE <= IDLE;
+                                STABLE_STATE <= WAIT_STATE;
                                    
                             end if;
                         else
                             sc_counter <= to_unsigned(0,3);
                             sc_stable <='0';
                             sc_done <= '1'; -- meta stabilit't beachten
-                            STABLE_STATE <= IDLE;
+                            STABLE_STATE <= WAIT_STATE;
                                                
                         end if; 
+                        
+                when WAIT_STATE => 
+                    if wait_cnt_sc = 2 then
+                        wait_cnt_sc <= TO_UNSIGNED(0,2);                        
+                        STABLE_STATE <= IDLE;
+                    else              
+                        wait_cnt_sc <= wait_cnt_sc + 1; 
+                    end if;       
+                   
             end case;
         end if;
    end process;
@@ -559,7 +574,7 @@ begin
                 align_err <= '0';
                 bitslip_cnt <= TO_UNSIGNED(0,3);
                 if (dd_start_align = '1') then
-                        wait_cnt <= TO_UNSIGNED(0,2);
+                        --wait_cnt <= TO_UNSIGNED(0,2);
                         WORD_STATE <= COMPARE_STATE;
                     end if;
                 when COMPARE_STATE => 
